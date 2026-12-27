@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/mikeybox-airtap-logo.png" alt="Mikeybox Airtap — a gray gorilla in sunglasses with Wi-Fi and Ethernet symbols" width="720">
+</p>
+
 # Airtap
 
 Turn a Windows 11 PC's onboard WiFi card into an access point whose clients are **layer 2
