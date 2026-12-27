@@ -3,3 +3,5 @@ obj/
 captures/
 *.pcap
 *.pcapng
+logs/
+airtap.config.json

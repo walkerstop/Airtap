@@ -37,6 +37,24 @@ wired device.
 With no `-Passphrase`, the one stored in Windows Mobile Hotspot settings is reused. The wired
 uplink defaults to the adapter holding the default route; override with `-Uplink <name>`.
 
+## Run at boot
+
+To have Airtap start with Windows, before anyone logs on (this also does the one-time setup,
+so it is the only command a new machine needs):
+
+```powershell
+.\Install-AirtapService.ps1 -Ssid MyLab -Passphrase 'at-least-8-chars'
+```
+
+It registers a scheduled task named `Airtap` that runs as you without admin rights and
+restarts itself if it fails. Output goes to `logs\airtap.log`.
+
+- Settings live in `airtap.config.json` next to the scripts. The passphrase is stored there
+  in plain text; the file is git-ignored.
+- `-Capture` records rotating pcapng files, `-AtLogon` starts at logon instead of at boot,
+  `-Remove` uninstalls the task.
+- Stop and start by hand with `Stop-ScheduledTask Airtap` and `Start-ScheduledTask Airtap`.
+
 ## What setup changes
 
 `Setup-Airtap.ps1` touches only the hidden "Microsoft Wi-Fi Direct Virtual Adapter" devices.
@@ -54,6 +72,8 @@ Side effect: Windows Mobile Hotspot will not hand out addresses while this is ap
 |---|---|
 | `Setup-Airtap.ps1` | One-time admin setup described above. |
 | `Start-Airtap.ps1` | Starts the soft AP, the bridge, and optionally a capture. |
+| `Install-AirtapService.ps1` | Registers (or removes) the boot-time scheduled task. |
+| `Run-AirtapService.ps1` | The task's entry point; runs the launcher and writes the log. |
 | `HotspotLib.ps1` | Soft AP helpers: a plain WPA2 AP via Wi-Fi Direct autonomous group owner in legacy mode, with no Windows sharing or NAT. |
 | `L2Bridge/` | A small .NET learning bridge on Npcap that forwards Ethernet frames between the AP adapter and the wired adapter. |
 | `Start-SoftAP.ps1` | Runs only the AP, for debugging. |

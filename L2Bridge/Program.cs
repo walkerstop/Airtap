@@ -17,9 +17,12 @@ using System.Text;
 
 if (args.Length < 2)
 {
-    Console.Error.WriteLine("usage: L2Bridge <wifi-ap-adapter> <ethernet-adapter>");
+    Console.Error.WriteLine("usage: L2Bridge <wifi-ap-adapter> <ethernet-adapter> [--stats <seconds>]");
     return 2;
 }
+int statsMs = 5000;
+int si = Array.IndexOf(args, "--stats");
+if (si >= 0 && si + 1 < args.Length && int.TryParse(args[si + 1], out int s) && s > 0) statsMs = s * 1000;
 
 NativeLibrary.SetDllImportResolver(typeof(Pcap).Assembly, (name, _, _) =>
     name == "wpcap"
@@ -42,16 +45,19 @@ var t2 = new Thread(() => Pump(lan, wifi, fromWifi: false)) { IsBackground = tru
 t1.Start(); t2.Start();
 
 var known = new HashSet<ulong>();
+long nextStats = Environment.TickCount64 + statsMs;
 while (!stop.IsCancellationRequested)
 {
     stop.Token.WaitHandle.WaitOne(5000);
     long now = Environment.TickCount64;
     foreach (var kv in wifiClients)
     {
-        if (now - kv.Value > 300_000) { wifiClients.TryRemove(kv.Key, out _); known.Remove(kv.Key); Console.WriteLine($"client aged out: {Mac.Format(kv.Key)}"); }
-        else if (known.Add(kv.Key)) Console.WriteLine($"new wifi client: {Mac.Format(kv.Key)}");
+        if (now - kv.Value > 300_000) { wifiClients.TryRemove(kv.Key, out _); known.Remove(kv.Key); Console.WriteLine($"{DateTime.Now:HH:mm:ss} client aged out: {Mac.Format(kv.Key)}"); }
+        else if (known.Add(kv.Key)) Console.WriteLine($"{DateTime.Now:HH:mm:ss} new wifi client: {Mac.Format(kv.Key)}");
     }
     foreach (var kv in lanHosts) if (now - kv.Value > 300_000) lanHosts.TryRemove(kv.Key, out _);
+    if (now < nextStats) continue;
+    nextStats = now + statsMs;
     Console.WriteLine($"{DateTime.Now:HH:mm:ss} clients={wifiClients.Count} wifi->lan={stats.WifiToLan} lan->wifi={stats.LanToWifi} " +
                       $"echo-dropped={stats.Echo} oversize={stats.Oversize} send-errors={stats.SendErr}");
 }

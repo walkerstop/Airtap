@@ -35,10 +35,18 @@ function Enable-WiFiRadio {
 function New-SoftAP([string]$Ssid, [string]$Passphrase) {
     [void][Windows.Devices.WiFiDirect.WiFiDirectAdvertisementPublisher, Windows.Devices.WiFiDirect, ContentType = WindowsRuntime]
     [void][Windows.Security.Credentials.PasswordCredential, Windows.Security.Credentials, ContentType = WindowsRuntime]
-    $tm = Get-TetheringManager
-    if ($tm.TetheringOperationalState -ne 'Off') { [void](Stop-Hotspot $tm); Start-Sleep 3 }   # never run both
-    if (-not $Passphrase) { $Passphrase = $tm.GetCurrentAccessPointConfiguration().Passphrase }
-    Enable-WiFiRadio
+    # The hotspot and radio APIs can be unavailable when running as a boot task with nobody
+    # logged on, so neither is allowed to stop the AP from starting.
+    $tm = $null
+    try {
+        $tm = Get-TetheringManager
+        if ($tm.TetheringOperationalState -ne 'Off') { [void](Stop-Hotspot $tm); Start-Sleep 3 }   # never run both
+    } catch { Write-Warning "Mobile Hotspot state not checked: $($_.Exception.Message)" }
+    if (-not $Passphrase) {
+        if (-not $tm) { throw 'No passphrase given and the Windows hotspot settings are not readable.' }
+        $Passphrase = $tm.GetCurrentAccessPointConfiguration().Passphrase
+    }
+    try { Enable-WiFiRadio } catch { Write-Warning "WiFi radio state not checked: $($_.Exception.Message)" }
 
     $pub = New-Object Windows.Devices.WiFiDirect.WiFiDirectAdvertisementPublisher
     $pub.Advertisement.IsAutonomousGroupOwnerEnabled = $true
