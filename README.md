@@ -5,53 +5,59 @@ bridged onto the wired LAN**, so their traffic can be captured and analysed with
 No spare access point, no second NIC, no Internet Connection Sharing, no NAT.
 
 Built for network traffic research on wireless devices such as VR headsets and phones.
+WiFi clients get their address from the LAN's own DHCP server and sit on the LAN like any
+wired device.
 
-> Status: experimental. The AP and the forwarder start and forward LAN traffic to the WiFi
-> side on a MediaTek MT7922, but two-way bridging with a real client is not yet confirmed.
+> Status: working on a MediaTek MT7922 (RZ616) with a Meta Quest client. Other WiFi chipsets
+> are untested; it depends on the driver passing bridged frames in AP mode.
+
+## Quick start
+
+1. Install [Wireshark](https://www.wireshark.org/) (which installs [Npcap](https://npcap.com/))
+   and the [.NET 10 SDK](https://dot.net).
+2. One-time setup, one UAC prompt:
+
+   ```powershell
+   .\Setup-Airtap.ps1
+   ```
+
+3. Start the AP and bridge (Ctrl+C stops both):
+
+   ```powershell
+   .\Start-Airtap.ps1 -Ssid MyLab -Passphrase 'at-least-8-chars'
+   ```
+
+   Add `-Wireshark` to open a live capture on the AP adapter, or `-Capture` to record
+   rotating pcapng files into `captures\`.
+
+With no `-Passphrase`, the one stored in Windows Mobile Hotspot settings is reused. The wired
+uplink defaults to the adapter holding the default route; override with `-Uplink <name>`.
+
+## What setup changes
+
+`Setup-Airtap.ps1` touches only the hidden "Microsoft Wi-Fi Direct Virtual Adapter" devices.
+It unbinds IPv4, IPv6, file sharing and discovery protocols from them.
+
+This is required. With IPv4 bound, Windows gives the AP adapter a `192.168.137.x` address and
+answers WiFi clients' DHCP itself, so clients never reach the LAN's DHCP server.
+
+Side effect: Windows Mobile Hotspot will not hand out addresses while this is applied.
+`.\Setup-Airtap.ps1 -Undo` restores the Windows defaults.
 
 ## How it works
 
 | Piece | What it does |
 |---|---|
-| `Start-SoftAP.ps1` | Starts a plain WPA2 soft AP on the onboard card (Wi-Fi Direct autonomous group owner in legacy mode). Windows attaches no sharing, NAT or DHCP to it. |
-| `L2Bridge/` | A small .NET learning bridge on Npcap. Forwards Ethernet frames between the AP adapter and the wired adapter, so WiFi clients get DHCP from the LAN's own server. |
-| Wireshark / dumpcap | Capture on the AP adapter to see every client frame with its real LAN addresses. |
+| `Setup-Airtap.ps1` | One-time admin setup described above. |
+| `Start-Airtap.ps1` | Starts the soft AP, the bridge, and optionally a capture. |
+| `HotspotLib.ps1` | Soft AP helpers: a plain WPA2 AP via Wi-Fi Direct autonomous group owner in legacy mode, with no Windows sharing or NAT. |
+| `L2Bridge/` | A small .NET learning bridge on Npcap that forwards Ethernet frames between the AP adapter and the wired adapter. |
+| `Start-SoftAP.ps1` | Runs only the AP, for debugging. |
 
 Forwarding rules:
 
 - WiFi to LAN: every frame from a WiFi client, unless addressed to another WiFi client.
 - LAN to WiFi: broadcast and multicast, plus unicast addressed to a learned WiFi client.
-
-## Requirements
-
-- Windows 11 with a WiFi card whose driver supports Wi-Fi Direct
-- A wired Ethernet connection to the LAN
-- [Npcap](https://npcap.com/) (installed with Wireshark)
-- .NET 10 SDK to build
-
-## Usage
-
-Build once:
-
-```powershell
-dotnet build L2Bridge\L2Bridge.csproj -c Release -o L2Bridge\bin
-```
-
-Start the AP (stays up while the script runs). With no `-Passphrase`, it reuses the one stored
-in the Windows Mobile Hotspot settings:
-
-```powershell
-.\Start-SoftAP.ps1 -Ssid MyLab -Passphrase 'at-least-8-chars'
-```
-
-The script prints the AP adapter's name, for example `Local Area Connection* 2`. In a second
-terminal, bridge it to the wired adapter:
-
-```powershell
-.\L2Bridge\bin\L2Bridge.exe "Local Area Connection* 2" "Ethernet"
-```
-
-Capture in Wireshark on the AP adapter.
 
 ## Known limits
 
@@ -59,4 +65,5 @@ Capture in Wireshark on the AP adapter.
   network stack is not a bridge member. Everything else on the LAN is reachable.
 - Windows chooses the AP's channel and band in this mode.
 - Frames larger than 1518 bytes (offload-coalesced) are dropped and counted as `oversize`.
-- Whether bridged frames pass in both directions depends on the WiFi driver.
+- Npcap's free licence is for personal use and does not allow redistribution, so each user
+  installs it themselves.

@@ -30,6 +30,49 @@ function Enable-WiFiRadio {
     }
 }
 
+# Starts a plain WPA2 soft AP (Wi-Fi Direct autonomous group owner, legacy mode) and returns
+# the publisher object. The AP lives until .Stop() is called on it or the process exits.
+function New-SoftAP([string]$Ssid, [string]$Passphrase) {
+    [void][Windows.Devices.WiFiDirect.WiFiDirectAdvertisementPublisher, Windows.Devices.WiFiDirect, ContentType = WindowsRuntime]
+    [void][Windows.Security.Credentials.PasswordCredential, Windows.Security.Credentials, ContentType = WindowsRuntime]
+    $tm = Get-TetheringManager
+    if ($tm.TetheringOperationalState -ne 'Off') { [void](Stop-Hotspot $tm); Start-Sleep 3 }   # never run both
+    if (-not $Passphrase) { $Passphrase = $tm.GetCurrentAccessPointConfiguration().Passphrase }
+    Enable-WiFiRadio
+
+    $pub = New-Object Windows.Devices.WiFiDirect.WiFiDirectAdvertisementPublisher
+    $pub.Advertisement.IsAutonomousGroupOwnerEnabled = $true
+    $legacy = $pub.Advertisement.LegacySettings
+    $legacy.IsEnabled = $true
+    $legacy.Ssid = $Ssid
+    $cred = New-Object Windows.Security.Credentials.PasswordCredential
+    $cred.Password = $Passphrase
+    $legacy.Passphrase = $cred
+    $pub.Start()
+    Start-Sleep 3
+    if ($pub.Status -ne 'Started') { throw "Soft AP did not start: $($pub.Status)" }
+    $pub
+}
+
+# The AP side is whichever Wi-Fi Direct virtual adapter is currently up.
+function Get-SoftAPAdapter {
+    Get-NetAdapter -IncludeHidden |
+        Where-Object { $_.InterfaceDescription -like 'Microsoft Wi-Fi Direct Virtual Adapter*' -and $_.Status -eq 'Up' } |
+        Select-Object -First 1
+}
+
+# Protocols Windows must NOT run on the AP adapter. With IPv4 bound, Windows gives the adapter
+# a 192.168.137.x address and answers the clients' DHCP itself, hijacking them off the LAN.
+$script:AirtapUnbind = 'ms_tcpip', 'ms_tcpip6', 'ms_msclient', 'ms_server', 'ms_lltdio', 'ms_rspndr', 'ms_lldp'
+
+function Test-AirtapSetup {
+    $bad = Get-NetAdapter -IncludeHidden |
+        Where-Object { $_.InterfaceDescription -like 'Microsoft Wi-Fi Direct Virtual Adapter*' } |
+        ForEach-Object { Get-NetAdapterBinding -Name $_.Name -IncludeHidden -ComponentID ms_tcpip, ms_tcpip6 -ErrorAction SilentlyContinue } |
+        Where-Object Enabled
+    -not $bad
+}
+
 function Start-Hotspot($tm) {
     Wait-WinRT ($tm.StartTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult])
 }

@@ -72,7 +72,11 @@ void Pump(Port rx, Port tx, bool fromWifi)
         if (fromWifi)
         {
             if (src == rx.OwnMac || src == tx.OwnMac) continue;        // this PC's own chatter
-            if (lanHosts.ContainsKey(src)) { stats.Echo++; continue; } // our own injection echoed back
+            if (dst == rx.OwnMac) continue;                            // addressed to the AP adapter itself
+            // Injected frames are not captured back (NOCAPTURE_LOCAL), so anything else seen here
+            // came over the air. A device that was on the LAN a moment ago and has now joined the
+            // AP keeps its MAC, so "seen on the LAN" must not disqualify it.
+            lanHosts.TryRemove(src, out _);
             wifiClients[src] = now;
             if (!Mac.IsGroup(dst) && wifiClients.ContainsKey(dst)) continue;   // client-to-client: AP handles it
         }
